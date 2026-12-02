@@ -1,0 +1,14 @@
+[package]
+name = "devca"
+version = "0.8.0"
+edition = "2024"
+
+[dependencies]
+rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "aws_lc_rs", "x509-parser"] }
+x509-parser = "0.18"
+idna = "1"
+clap = { version = "4", features = ["derive"] }
+time = { version = "0.3", features = ["parsing"] }
+hostname = "0.4"
+pem = "3"
+rustls-pki-types = "1"

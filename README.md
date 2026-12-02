@@ -6,23 +6,21 @@ Manages Certificate Authorities and Server Certificates for development.
 
 Pre-built binaries for Windows, Linux and macOS are available on the [GitHub releases page](https://go.beppler.dev.br/devca/releases). Download the archive for your system and architecture (`.zip` for Windows, `.tar.gz` for Linux and macOS), extract it and put the `devca` binary somewhere on your `PATH`.
 
-Or, if you have go on your system you can install it using
+Or, if you have Rust (via [rustup](https://rustup.rs)) on your system you can install it using
 
 ```shell
-go install go.beppler.dev.br/devca@latest
+cargo install --git https://github.com/beppler/devca
 ```
 
 Or you can compile it by cloning this repository and running:
 
 ```shell
-go build
+cargo build --release
 ```
 
-Or you can build binaries for multiple systems and architectures using [GoReleaser](https://goreleaser.com) (the output goes to `dist/`):
+The binary is written to `target/release/devca`.
 
-```shell
-goreleaser release --snapshot --clean
-```
+Binaries for multiple systems and architectures are built by the release workflow on tag push; run the same build locally for one target with `cargo build --release --target <target>`.
 
 ## Usage
 
@@ -82,7 +80,7 @@ This command will create files `name-serial.crt` and `name-serial.key` with cert
 
 ## Release
 
-Pushing a tag that starts with `v` (for example `v1.2.0`) triggers the [Release workflow](.github/workflows/release.yml), which builds the binaries with [GoReleaser](https://goreleaser.com) and creates a GitHub release with them attached.
+Pushing a tag that starts with `v` (for example `v1.2.0`) triggers the [Release workflow](.github/workflows/release.yml), which builds the binaries with Cargo for every supported platform and creates a GitHub release with them attached.
 
 The release notes are taken from the tag message, so use an annotated tag:
 

@@ -6,7 +6,7 @@ Manages Certificate Authorities and Server Certificates for development.
 
 ## Tech Stack
 
-Go, Bash (for build scripts), GitHub Actions to generate releases.
+Rust, GitHub Actions to build and test.
 
 ## Basic instructions
 

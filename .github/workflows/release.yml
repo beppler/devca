@@ -10,6 +10,82 @@ permissions:
 
 jobs:
   release:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, checksum: sha256sum }
+          - { os: ubuntu-latest, target: i686-unknown-linux-gnu, packages: gcc-multilib, checksum: sha256sum }
+          - { os: ubuntu-latest, target: aarch64-unknown-linux-gnu, packages: gcc-aarch64-linux-gnu, linker: aarch64-linux-gnu-gcc, checksum: sha256sum }
+          - { os: macos-latest, target: x86_64-apple-darwin, checksum: "shasum -a 256" }
+          - { os: macos-latest, target: aarch64-apple-darwin, checksum: "shasum -a 256" }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: windows-latest, target: aarch64-pc-windows-msvc }
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # actions/checkout can turn annotated tags into lightweight ones.
+      # Re-fetch the tag so the annotation is available for the release notes.
+      - name: Fetch annotated tag
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install cross compilation packages
+        if: matrix.packages
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: ${{ matrix.linker }}
+
+      - name: Extract release notes from tag
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "${GITHUB_REF_NAME}" > "${RUNNER_TEMP}/release-notes.md"
+
+      - name: Archive (unix)
+        if: runner.os != 'Windows'
+        run: |
+          dir="devca-${{ runner.os }}-${{ matrix.target }}"
+          mkdir "$dir"
+          cp "target/${{ matrix.target }}/release/devca" "$dir/"
+          cp README.md LICENSE "$dir/"
+          tar -czf "$dir.tar.gz" "$dir"
+          ${{ matrix.checksum }} "$dir.tar.gz" >> checksums.txt
+
+      - name: Archive (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = "devca-Windows-${{ matrix.target }}"
+          mkdir "$dir"
+          Copy-Item "target/${{ matrix.target }}/release/devca.exe" "$dir/"
+          Copy-Item README.md, LICENSE "$dir/"
+          Compress-Archive -Path "$dir" -DestinationPath "$dir.zip"
+          (Get-FileHash "$dir.zip" -Algorithm SHA256).Hash + "  $dir.zip" | Out-File -Append -Encoding ascii checksums.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            *.tar.gz
+            *.zip
+            checksums.txt
+          if-no-files-found: error
+
+  publish:
+    needs: release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -21,18 +97,22 @@ jobs:
       - name: Fetch annotated tag
         run: git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
 
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-
       - name: Extract release notes from tag
         run: git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "${GITHUB_REF_NAME}" > "${RUNNER_TEMP}/release-notes.md"
 
-      - uses: goreleaser/goreleaser-action@v7
+      - uses: actions/download-artifact@v4
         with:
-          distribution: goreleaser
-          version: "~> v2"
-          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
+          merge-multiple: true
+          path: dist
+
+      - name: Merge checksums
+        run: awk '!seen[$2" "$3]++' dist/checksums.txt > dist/checksums.merged && mv dist/checksums.merged dist/checksums.txt
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+          body_path: ${{ runner.temp }}/release-notes.md
