@@ -16,12 +16,10 @@ import (
 	"time"
 )
 
-// ParseCurve returns the elliptic curve with the given name (p256, p384 or
+// ParseCurve returns the elliptic curve with the given name (p384 or
 // p521, case insensitive).
 func ParseCurve(name string) (elliptic.Curve, error) {
 	switch strings.ToLower(name) {
-	case "p256":
-		return elliptic.P256(), nil
 	case "p384":
 		return elliptic.P384(), nil
 	case "p521":

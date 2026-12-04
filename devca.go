@@ -63,7 +63,7 @@ func (cmd *rootCommand) Handle() error {
 type initCommand struct {
 	Name     string   `arg:"positional" help:"Certificate authority name"`
 	Force    bool     `arg:"-f,--force" help:"Allow overwrite of the authority certificate"`
-	Curve    string   `arg:"-c,--curve" default:"p384" help:"Elliptic curve for the authority key (p256, p384 or p521)"`
+	Curve    string   `arg:"-c,--curve" default:"p384" help:"Elliptic curve for the authority key (p384 or p521)"`
 	Domains  []string `arg:"-d,--domain,separate" help:"Allowed domains for the authority"`
 	Networks []string `arg:"-n,--network,separate" help:"Allowed networks for the authority"`
 }
