@@ -136,7 +136,7 @@ func TestNewCertificateAuthorityNetworksOnly(t *testing.T) {
 }
 
 func TestNewCertificateAuthorityUsesCurve(t *testing.T) {
-	for _, curve := range []elliptic.Curve{elliptic.P256(), elliptic.P384(), elliptic.P521()} {
+	for _, curve := range []elliptic.Curve{elliptic.P384(), elliptic.P521()} {
 		t.Run(curve.Params().Name, func(t *testing.T) {
 			cert, _, err := NewCertificateAuthority("Test CA", curve, nil, nil)
 			if err != nil {
@@ -158,7 +158,6 @@ func TestParseCurve(t *testing.T) {
 		name string
 		want elliptic.Curve
 	}{
-		{"p256", elliptic.P256()},
 		{"p384", elliptic.P384()},
 		{"P384", elliptic.P384()},
 		{"p521", elliptic.P521()},
@@ -176,7 +175,7 @@ func TestParseCurve(t *testing.T) {
 }
 
 func TestParseCurveRejectsUnknown(t *testing.T) {
-	for _, name := range []string{"", "p224", "ed25519"} {
+	for _, name := range []string{"", "p224", "p256", "ed25519"} {
 		if _, err := ParseCurve(name); err == nil {
 			t.Errorf("ParseCurve(%q) error = nil, want error", name)
 		}

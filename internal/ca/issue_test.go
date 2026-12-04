@@ -37,7 +37,7 @@ func newTestCAWithKey(t *testing.T, caKey crypto.Signer) *x509.Certificate {
 }
 
 func TestIssueUsesCACurve(t *testing.T) {
-	for _, curve := range []elliptic.Curve{elliptic.P256(), elliptic.P384(), elliptic.P521()} {
+	for _, curve := range []elliptic.Curve{elliptic.P384(), elliptic.P521()} {
 		t.Run(curve.Params().Name, func(t *testing.T) {
 			caKey, err := ecdsa.GenerateKey(curve, rand.Reader)
 			if err != nil {
