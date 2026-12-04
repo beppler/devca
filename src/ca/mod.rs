@@ -17,10 +17,9 @@ use x509_parser::certificate::X509Certificate;
 use x509_parser::prelude::parse_x509_certificate;
 use {rcgen, x509_parser};
 
-/// Elliptic curve for keys and signatures (p256, p384 or p521).
+/// Elliptic curve for keys and signatures (p384 or p521).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Curve {
-    P256,
     P384,
     P521,
 }
@@ -29,7 +28,6 @@ impl Curve {
     /// Returns the curve with the given name, case insensitive.
     pub fn parse(name: &str) -> Result<Curve, String> {
         match name.to_ascii_lowercase().as_str() {
-            "p256" => Ok(Curve::P256),
             "p384" => Ok(Curve::P384),
             "p521" => Ok(Curve::P521),
             _ => Err(format!("unsupported curve: {name}")),
@@ -38,7 +36,6 @@ impl Curve {
 
     fn signature_algorithm(self) -> &'static rcgen::SignatureAlgorithm {
         match self {
-            Curve::P256 => &rcgen::PKCS_ECDSA_P256_SHA256,
             Curve::P384 => &rcgen::PKCS_ECDSA_P384_SHA384,
             Curve::P521 => &rcgen::PKCS_ECDSA_P521_SHA512,
         }
@@ -397,7 +394,6 @@ mod tests {
     fn test_new_certificate_authority_uses_curve() {
         // SPKI algorithm OIDs of the named curves.
         let oids = [
-            (Curve::P256, "1.2.840.10045.3.1.7"),
             (Curve::P384, "1.3.132.0.34"),
             (Curve::P521, "1.3.132.0.35"),
         ];
@@ -428,7 +424,6 @@ mod tests {
     #[test]
     fn test_parse_curve() {
         for (name, want) in [
-            ("p256", Curve::P256),
             ("p384", Curve::P384),
             ("P384", Curve::P384),
             ("p521", Curve::P521),
@@ -439,7 +434,7 @@ mod tests {
 
     #[test]
     fn test_parse_curve_rejects_unknown() {
-        for name in ["", "p224", "ed25519"] {
+        for name in ["", "p224", "p256", "ed25519"] {
             assert!(
                 Curve::parse(name).is_err(),
                 "ParseCurve({name:?}) want error"

@@ -173,7 +173,6 @@ pub(crate) fn sign(
 fn ecdsa_algorithm(ca_key: &KeyPair) -> Result<&'static rcgen::SignatureAlgorithm, String> {
     let algorithm = ca_key.algorithm();
     for curve in [
-        &rcgen::PKCS_ECDSA_P256_SHA256,
         &rcgen::PKCS_ECDSA_P384_SHA384,
         &rcgen::PKCS_ECDSA_P521_SHA512,
     ] {
@@ -182,7 +181,7 @@ fn ecdsa_algorithm(ca_key: &KeyPair) -> Result<&'static rcgen::SignatureAlgorith
         }
     }
     Err(format!(
-        "unsupported CA key type {algorithm:?}: only ECDSA is supported"
+        "unsupported CA key type {algorithm:?}: only ECDSA P-384 and P-521 are supported"
     ))
 }
 
@@ -390,7 +389,7 @@ mod tests {
 
     #[test]
     fn test_issue_uses_ca_curve() {
-        for curve in [Curve::P256, Curve::P384, Curve::P521] {
+        for curve in [Curve::P384, Curve::P521] {
             let issued = new_certificate_authority("Test CA", curve, &[], &[]).unwrap();
             let der = issued.cert.der().to_vec();
             let ca = Authority::parse(&der, issued.key).unwrap();
@@ -405,25 +404,29 @@ mod tests {
     }
 
     #[test]
-    fn test_issue_non_ecdsa_ca() {
-        // The Go version rejects RSA authorities when issuing leaf
-        // certificates.
-        let key =
-            KeyPair::generate_rsa_for(&rcgen::PKCS_RSA_SHA256, rcgen::RsaKeySize::_2048).unwrap();
-        let mut params = CertificateParams::default();
-        params
-            .distinguished_name
-            .push(rcgen::DnType::CommonName, "Test CA");
-        params.not_before = OffsetDateTime::now_utc();
-        params.not_after = OffsetDateTime::now_utc() + Duration::days(3650);
-        params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
-        params.key_usages = vec![KeyUsagePurpose::KeyCertSign];
-        let cert = params.self_signed(&key).unwrap();
-        let der = cert.der().to_vec();
-        let ca = Authority::parse(&der, key).unwrap();
+    fn test_issue_unsupported_ca_key() {
+        // RSA (rejected by the Go version too) and P-256 (support removed)
+        // authorities cannot issue certificates.
+        let keys = [
+            KeyPair::generate_rsa_for(&rcgen::PKCS_RSA_SHA256, rcgen::RsaKeySize::_2048).unwrap(),
+            KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap(),
+        ];
+        for key in keys {
+            let mut params = CertificateParams::default();
+            params
+                .distinguished_name
+                .push(rcgen::DnType::CommonName, "Test CA");
+            params.not_before = OffsetDateTime::now_utc();
+            params.not_after = OffsetDateTime::now_utc() + Duration::days(3650);
+            params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+            params.key_usages = vec![KeyUsagePurpose::KeyCertSign];
+            let cert = params.self_signed(&key).unwrap();
+            let der = cert.der().to_vec();
+            let ca = Authority::parse(&der, key).unwrap();
 
-        let err = issue_server(&ca, &["example.com".to_string()], &[]).unwrap_err();
-        assert!(err.contains("ECDSA"), "{err}");
+            let err = issue_server(&ca, &["example.com".to_string()], &[]).unwrap_err();
+            assert!(err.contains("P-384 and P-521"), "{err}");
+        }
     }
 
     #[test]

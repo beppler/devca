@@ -40,7 +40,7 @@ struct InitArgs {
     /// Allow overwrite of the authority certificate
     #[arg(short, long)]
     force: bool,
-    /// Elliptic curve for the authority key (p256, p384 or p521)
+    /// Elliptic curve for the authority key (p384 or p521)
     #[arg(short, long, default_value = "p384")]
     curve: String,
     /// Allowed domains for the authority
