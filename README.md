@@ -39,7 +39,7 @@ devca init
 
 This command will create files `ca.crt` and `ca.key` with the certificate and private key for the Certificate Authority.
 
-The private key uses the P-384 elliptic curve by default. Use `-c` (`--curve`) to choose the key algorithm: `p384`, `p521`, or `mldsa87` (for example `devca init -c p521`). Certificates issued by the authority use the same key algorithm.
+The private key uses the P-384 elliptic curve by default. Use `-a` (`--algorithm`) to choose the key algorithm: `p384`, `p521`, or `mldsa87` (for example `devca init -a p521`). Certificates issued by the authority use the same key algorithm. The old `-c` (`--curve`) option still works but is deprecated.
 
 `mldsa87` selects ML-DSA-87 (FIPS 204), the post-quantum signature algorithm of the NSA CNSA 2.0 suite. The default remains P-384, one of the two root key algorithms the NSA's December 2026 post-quantum advisory approves for roots ("RSA 3K or P-384"), because most clients cannot verify ML-DSA certificates yet: Chrome 150+ (for private PKI) and Firefox builds with NSS 3.134+ can, while Safari and most non-browser tools cannot. Code signing certificates issued by an `mldsa87` authority are likewise not verifiable by current code signing tools.
 

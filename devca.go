@@ -61,11 +61,12 @@ func (cmd *rootCommand) Handle() error {
 }
 
 type initCommand struct {
-	Name     string   `arg:"positional" help:"Certificate authority name"`
-	Force    bool     `arg:"-f,--force" help:"Allow overwrite of the authority certificate"`
-	Curve    string   `arg:"-c,--curve" default:"p384" help:"Key algorithm for the authority key (p384, p521 or mldsa87)"`
-	Domains  []string `arg:"-d,--domain,separate" help:"Allowed domains for the authority"`
-	Networks []string `arg:"-n,--network,separate" help:"Allowed networks for the authority"`
+	Name      string   `arg:"positional" help:"Certificate authority name"`
+	Force     bool     `arg:"-f,--force" help:"Allow overwrite of the authority certificate"`
+	Algorithm string   `arg:"-a,--algorithm" help:"Key algorithm for the authority key (p384, p521 or mldsa87) [default: p384]"`
+	Curve     string   `arg:"-c,--curve" help:"Deprecated: use --algorithm"`
+	Domains   []string `arg:"-d,--domain,separate" help:"Allowed domains for the authority"`
+	Networks  []string `arg:"-n,--network,separate" help:"Allowed networks for the authority"`
 }
 
 func (cmd *initCommand) Handle() error {
@@ -85,7 +86,16 @@ func (cmd *initCommand) Handle() error {
 		}
 	}
 
-	algorithm, err := ca.ParseKeyAlgorithm(cmd.Curve)
+	if cmd.Algorithm == "" {
+		if cmd.Curve != "" {
+			fmt.Fprintln(os.Stderr, "warning: --curve is deprecated, use --algorithm")
+			cmd.Algorithm = cmd.Curve
+		} else {
+			cmd.Algorithm = "p384"
+		}
+	}
+
+	algorithm, err := ca.ParseKeyAlgorithm(cmd.Algorithm)
 	if err != nil {
 		return err
 	}
