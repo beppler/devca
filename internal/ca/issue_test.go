@@ -4,6 +4,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -69,7 +70,40 @@ func TestIssueNonECDSACA(t *testing.T) {
 	caCert := newTestCAWithKey(t, caKey)
 
 	_, _, err = issue(caCert, caKey, &x509.Certificate{}, 24*time.Hour)
-	if err == nil || !strings.Contains(err.Error(), "ECDSA") {
+	if err == nil || !strings.Contains(err.Error(), "unsupported CA key type") {
 		t.Fatalf("error = %v, want unsupported CA key error", err)
+	}
+}
+
+func TestIssueMLDSA87Chain(t *testing.T) {
+	caCert, caKey, err := NewCertificateAuthority("Test CA", MLDSA87, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	serverCert, serverKey, err := IssueServer(caCert, caKey, []string{"www.example.com"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if serverCert.SignatureAlgorithm != x509.MLDSA87 {
+		t.Errorf("SignatureAlgorithm = %v, want %v", serverCert.SignatureAlgorithm, x509.MLDSA87)
+	}
+	mldKey, ok := serverKey.(*mldsa.PrivateKey)
+	if !ok {
+		t.Fatalf("private key type = %T, want *mldsa.PrivateKey", serverKey)
+	}
+	if mldKey.PublicKey().Parameters() != mldsa.MLDSA87() {
+		t.Errorf("parameters = %s, want ML-DSA-87", mldKey.PublicKey().Parameters())
+	}
+
+	roots := x509.NewCertPool()
+	roots.AddCert(caCert)
+	if _, err := serverCert.Verify(x509.VerifyOptions{
+		DNSName:   "www.example.com",
+		Roots:     roots,
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}); err != nil {
+		t.Errorf("verify server certificate: %v", err)
 	}
 }

@@ -63,7 +63,7 @@ func (cmd *rootCommand) Handle() error {
 type initCommand struct {
 	Name     string   `arg:"positional" help:"Certificate authority name"`
 	Force    bool     `arg:"-f,--force" help:"Allow overwrite of the authority certificate"`
-	Curve    string   `arg:"-c,--curve" default:"p384" help:"Elliptic curve for the authority key (p384 or p521)"`
+	Curve    string   `arg:"-c,--curve" default:"p384" help:"Key algorithm for the authority key (p384, p521 or mldsa87)"`
 	Domains  []string `arg:"-d,--domain,separate" help:"Allowed domains for the authority"`
 	Networks []string `arg:"-n,--network,separate" help:"Allowed networks for the authority"`
 }
@@ -85,7 +85,7 @@ func (cmd *initCommand) Handle() error {
 		}
 	}
 
-	curve, err := ca.ParseCurve(cmd.Curve)
+	algorithm, err := ca.ParseKeyAlgorithm(cmd.Curve)
 	if err != nil {
 		return err
 	}
@@ -95,7 +95,7 @@ func (cmd *initCommand) Handle() error {
 		return err
 	}
 
-	caCert, caKey, err := ca.NewCertificateAuthority(caName, curve, cmd.Domains, networks)
+	caCert, caKey, err := ca.NewCertificateAuthority(caName, algorithm, cmd.Domains, networks)
 	if err != nil {
 		return fmt.Errorf("could not create CA certificate: %w", err)
 	}
