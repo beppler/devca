@@ -21,6 +21,13 @@ jobs:
       - name: Fetch annotated tag
         run: git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
 
+      - name: Require annotated tag
+        run: |
+          if [ "$(git cat-file -t "${GITHUB_REF_NAME}")" != "tag" ]; then
+            echo "::error::${GITHUB_REF_NAME} is not an annotated tag. Release notes are taken from the tag message: create it with 'git tag -a' and push it, not through the GitHub UI." >&2
+            exit 1
+          fi
+
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
