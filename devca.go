@@ -89,11 +89,10 @@ func (cmd *initCommand) Handle() error {
 	if cmd.Algorithm == "" {
 		if cmd.Curve != "" {
 			fmt.Fprintln(os.Stderr, "warning: --curve is deprecated, use --algorithm")
+			cmd.Algorithm = cmd.Curve
+		} else {
+			cmd.Algorithm = "p384"
 		}
-		cmd.Algorithm = cmd.Curve
-	}
-	if cmd.Algorithm == "" {
-		cmd.Algorithm = "p384"
 	}
 
 	algorithm, err := ca.ParseKeyAlgorithm(cmd.Algorithm)
