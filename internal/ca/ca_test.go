@@ -3,6 +3,7 @@ package ca
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -25,7 +26,7 @@ func mustParseCIDR(t *testing.T, s string) *net.IPNet {
 
 func TestNewCertificateAuthority(t *testing.T) {
 	before := time.Now().Truncate(time.Second)
-	cert, key, err := NewCertificateAuthority("Test CA", elliptic.P384(), nil, nil)
+	cert, key, err := NewCertificateAuthority("Test CA", ECDSAP384, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +70,7 @@ func TestNewCertificateAuthority(t *testing.T) {
 }
 
 func TestNewCertificateAuthorityDomainsOnlyExcludesAllIPs(t *testing.T) {
-	cert, _, err := NewCertificateAuthority("Test CA", elliptic.P384(), []string{"example.com"}, nil)
+	cert, _, err := NewCertificateAuthority("Test CA", ECDSAP384, []string{"example.com"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func TestNewCertificateAuthorityDomainsOnlyExcludesAllIPs(t *testing.T) {
 
 func TestNewCertificateAuthorityDomainsAndNetworks(t *testing.T) {
 	networks := []*net.IPNet{mustParseCIDR(t, "192.168.0.0/16"), mustParseCIDR(t, "fd00::/8")}
-	cert, _, err := NewCertificateAuthority("Test CA", elliptic.P384(), []string{"example.com", "test"}, networks)
+	cert, _, err := NewCertificateAuthority("Test CA", ECDSAP384, []string{"example.com", "test"}, networks)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +120,7 @@ func TestNewCertificateAuthorityDomainsAndNetworks(t *testing.T) {
 }
 
 func TestNewCertificateAuthorityNetworksOnly(t *testing.T) {
-	cert, _, err := NewCertificateAuthority("Test CA", elliptic.P384(), nil, []*net.IPNet{mustParseCIDR(t, "10.0.0.0/8")})
+	cert, _, err := NewCertificateAuthority("Test CA", ECDSAP384, nil, []*net.IPNet{mustParseCIDR(t, "10.0.0.0/8")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,10 +136,16 @@ func TestNewCertificateAuthorityNetworksOnly(t *testing.T) {
 	}
 }
 
-func TestNewCertificateAuthorityUsesCurve(t *testing.T) {
-	for _, curve := range []elliptic.Curve{elliptic.P384(), elliptic.P521()} {
-		t.Run(curve.Params().Name, func(t *testing.T) {
-			cert, _, err := NewCertificateAuthority("Test CA", curve, nil, nil)
+func TestNewCertificateAuthorityUsesAlgorithm(t *testing.T) {
+	for _, tt := range []struct {
+		algorithm KeyAlgorithm
+		curve     elliptic.Curve
+	}{
+		{ECDSAP384, elliptic.P384()},
+		{ECDSAP521, elliptic.P521()},
+	} {
+		t.Run(tt.curve.Params().Name, func(t *testing.T) {
+			cert, _, err := NewCertificateAuthority("Test CA", tt.algorithm, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -146,38 +153,74 @@ func TestNewCertificateAuthorityUsesCurve(t *testing.T) {
 			if !ok {
 				t.Fatalf("public key type = %T, want *ecdsa.PublicKey", cert.PublicKey)
 			}
-			if publicKey.Curve != curve {
-				t.Errorf("curve = %s, want %s", publicKey.Curve.Params().Name, curve.Params().Name)
+			if publicKey.Curve != tt.curve {
+				t.Errorf("curve = %s, want %s", publicKey.Curve.Params().Name, tt.curve.Params().Name)
 			}
 		})
 	}
 }
 
-func TestParseCurve(t *testing.T) {
+func TestNewCertificateAuthorityMLDSA87(t *testing.T) {
+	cert, key, err := NewCertificateAuthority("Test CA", MLDSA87, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := cert.CheckSignatureFrom(cert); err != nil {
+		t.Errorf("certificate is not self-signed: %v", err)
+	}
+	if cert.SignatureAlgorithm != x509.MLDSA87 {
+		t.Errorf("SignatureAlgorithm = %v, want %v", cert.SignatureAlgorithm, x509.MLDSA87)
+	}
+	mldKey, ok := key.(*mldsa.PrivateKey)
+	if !ok {
+		t.Fatalf("private key type = %T, want *mldsa.PrivateKey", key)
+	}
+	if !mldKey.Public().(*mldsa.PublicKey).Equal(cert.PublicKey) {
+		t.Error("private key does not match certificate public key")
+	}
+
+	// The key must round-trip through PKCS#8, the format pemfile saves.
+	der, err := x509.MarshalPKCS8PrivateKey(mldKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !parsed.(*mldsa.PrivateKey).Equal(mldKey) {
+		t.Error("parsed private key differs from the original")
+	}
+}
+
+func TestParseKeyAlgorithm(t *testing.T) {
 	tests := []struct {
 		name string
-		want elliptic.Curve
+		want KeyAlgorithm
 	}{
-		{"p384", elliptic.P384()},
-		{"P384", elliptic.P384()},
-		{"p521", elliptic.P521()},
+		{"p384", ECDSAP384},
+		{"P384", ECDSAP384},
+		{"p521", ECDSAP521},
+		{"mldsa87", MLDSA87},
+		{"MLDSA87", MLDSA87},
 	}
 	for _, tt := range tests {
-		got, err := ParseCurve(tt.name)
+		got, err := ParseKeyAlgorithm(tt.name)
 		if err != nil {
-			t.Errorf("ParseCurve(%q) error = %v", tt.name, err)
+			t.Errorf("ParseKeyAlgorithm(%q) error = %v", tt.name, err)
 			continue
 		}
 		if got != tt.want {
-			t.Errorf("ParseCurve(%q) = %s, want %s", tt.name, got.Params().Name, tt.want.Params().Name)
+			t.Errorf("ParseKeyAlgorithm(%q) = %d, want %d", tt.name, got, tt.want)
 		}
 	}
 }
 
-func TestParseCurveRejectsUnknown(t *testing.T) {
-	for _, name := range []string{"", "p224", "p256", "ed25519"} {
-		if _, err := ParseCurve(name); err == nil {
-			t.Errorf("ParseCurve(%q) error = nil, want error", name)
+func TestParseKeyAlgorithmRejectsUnknown(t *testing.T) {
+	for _, name := range []string{"", "p224", "p256", "ed25519", "mldsa44", "mldsa65"} {
+		if _, err := ParseKeyAlgorithm(name); err == nil {
+			t.Errorf("ParseKeyAlgorithm(%q) error = nil, want error", name)
 		}
 	}
 }
